@@ -20,8 +20,31 @@ concurrency:
 
 env:
   NFPM_VERSION: "2.47.0"
+  CARGO_DENY_VERSION: "0.19.4"
+  CARGO_DENY_SHA256: 3bd58b784e83715b86ddbc9deac591890372ec77fda5741bb0826970b958506f
 
 jobs:
+  # Not a `needs` of build: a newly published advisory must not block packaging.
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install cargo-deny
+        run: |
+          dir="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 3 -o /tmp/cargo-deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${dir}.tar.gz"
+          echo "${CARGO_DENY_SHA256}  /tmp/cargo-deny.tar.gz" | sha256sum -c -
+          tar xzf /tmp/cargo-deny.tar.gz -C /tmp --strip-components=1 "${dir}/cargo-deny"
+          sudo install -m755 /tmp/cargo-deny /usr/local/bin/cargo-deny
+
+      - name: Check advisories, licenses, bans and sources
+        run: cargo deny --all-features check
+
   build:
     name: ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
